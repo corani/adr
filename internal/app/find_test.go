@@ -51,6 +51,7 @@ func TestMatches(t *testing.T) {
 		Status:   adr.StatusAccepted,
 		Date:     testDate,
 		Link:     0,
+		Custom:   map[string]any{"owner": "payments", "tags": []string{"database", "backend"}},
 		Body:     []byte("We chose PostgreSQL because it supports JSONB."),
 	}
 
@@ -67,6 +68,9 @@ func TestMatches(t *testing.T) {
 		{"body searched with flag", "jsonb", true, true},
 		{"status searched with flag", testStatus, true, true},
 		{"date searched with flag", "2024-01", true, true},
+		{"custom field ignored without flag", "payments", false, false},
+		{"custom field searched with flag", "owner payments", true, true},
+		{"custom list searched with flag", "tags backend", true, true},
 	}
 
 	for _, test := range tests {
