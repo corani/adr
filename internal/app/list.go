@@ -115,22 +115,22 @@ func filterListEntries(entries []adrListEntry, status string) []adrListEntry {
 }
 
 func sortListEntries(entries []adrListEntry, sortBy string, desc bool) {
-	slices.SortFunc(entries, func(a, b adrListEntry) int {
+	slices.SortFunc(entries, func(left, right adrListEntry) int {
 		var result int
 
 		switch sortBy {
 		case SortByDate:
-			result = cmp.Compare(a.Date, b.Date)
+			result = cmp.Compare(left.Date, right.Date)
 		case SortByStatus:
-			result = cmp.Compare(a.Status, b.Status)
+			result = cmp.Compare(left.Status, right.Status)
 		case SortByTitle:
-			result = cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+			result = cmp.Compare(strings.ToLower(left.Title), strings.ToLower(right.Title))
 		default:
-			result = cmp.Compare(a.Number, b.Number)
+			result = cmp.Compare(left.Number, right.Number)
 		}
 
 		if result == 0 {
-			return cmp.Compare(a.Number, b.Number)
+			return cmp.Compare(left.Number, right.Number)
 		}
 
 		if desc {

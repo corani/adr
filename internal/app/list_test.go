@@ -12,7 +12,7 @@ func TestListJSON(t *testing.T) {
 
 	entries := []adrListEntry{
 		{Number: 1, Title: "Use PostgreSQL", Status: testStatus, Date: testDate, Filepath: testFilename},
-		{Number: 2, Title: "Use Redis", Status: "proposed", Date: "2024-02-01", Filepath: "0002-use-redis.md"},
+		{Number: 2, Title: "Use Redis", Status: "proposed", Date: testDateFeb, Filepath: "0002-use-redis.md"},
 	}
 
 	var buf bytes.Buffer
@@ -72,16 +72,28 @@ func TestListMarkdownRaw(t *testing.T) {
 	}
 }
 
+const (
+	testDateFeb          = "2024-02-01"
+	testDateMar          = "2024-03-01"
+	testStatusProposed   = "proposed"
+	testStatusDeprecated = "deprecated"
+	testTitlePostgreSQL  = "Use PostgreSQL"
+	testTitleRedis       = "Use Redis"
+	testTitleKafka       = "Use Kafka"
+	testFileRedis        = "0002-use-redis.md"
+	testFileKafka        = "0003-use-kafka.md"
+)
+
 func TestFilterListEntries(t *testing.T) {
 	t.Parallel()
 
 	entries := []adrListEntry{
-		{Number: 1, Title: "Use PostgreSQL", Status: "accepted", Date: "2024-01-15", Filepath: "0001-use-postgresql.md"},
-		{Number: 2, Title: "Use Redis", Status: "proposed", Date: "2024-02-01", Filepath: "0002-use-redis.md"},
-		{Number: 3, Title: "Use Kafka", Status: "accepted", Date: "2024-03-01", Filepath: "0003-use-kafka.md"},
+		{Number: 1, Title: testTitlePostgreSQL, Status: testStatus, Date: testDate, Filepath: testFilename},
+		{Number: 2, Title: testTitleRedis, Status: testStatusProposed, Date: "2024-02-01", Filepath: testFileRedis},
+		{Number: 3, Title: testTitleKafka, Status: testStatus, Date: testDateMar, Filepath: testFileKafka},
 	}
 
-	got := filterListEntries(entries, "accepted")
+	got := filterListEntries(entries, testStatus)
 
 	if len(got) != 2 {
 		t.Fatalf("len = %d, want 2", len(got))
@@ -101,9 +113,9 @@ func TestSortListEntries(t *testing.T) {
 
 	makeEntries := func() []adrListEntry {
 		return []adrListEntry{
-			{Number: 1, Title: "Use PostgreSQL", Status: "accepted", Date: "2024-03-01", Filepath: "0001-use-postgresql.md"},
-			{Number: 2, Title: "Use Redis", Status: "proposed", Date: "2024-01-01", Filepath: "0002-use-redis.md"},
-			{Number: 3, Title: "Use Kafka", Status: "deprecated", Date: "2024-02-01", Filepath: "0003-use-kafka.md"},
+			{Number: 1, Title: testTitlePostgreSQL, Status: testStatus, Date: testDateMar, Filepath: testFilename},
+			{Number: 2, Title: testTitleRedis, Status: testStatusProposed, Date: "2024-01-01", Filepath: testFileRedis},
+			{Number: 3, Title: testTitleKafka, Status: testStatusDeprecated, Date: testDateFeb, Filepath: testFileKafka},
 		}
 	}
 
@@ -113,12 +125,12 @@ func TestSortListEntries(t *testing.T) {
 		desc   bool
 		want   []int
 	}{
-		{name: "number ascending", sortBy: SortByNumber, want: []int{1, 2, 3}},
+		{name: "number ascending", sortBy: SortByNumber, desc: false, want: []int{1, 2, 3}},
 		{name: "number descending", sortBy: SortByNumber, desc: true, want: []int{3, 2, 1}},
-		{name: "date ascending", sortBy: SortByDate, want: []int{2, 3, 1}},
+		{name: "date ascending", sortBy: SortByDate, desc: false, want: []int{2, 3, 1}},
 		{name: "date descending", sortBy: SortByDate, desc: true, want: []int{1, 3, 2}},
-		{name: "status ascending", sortBy: SortByStatus, want: []int{1, 3, 2}},
-		{name: "title ascending", sortBy: SortByTitle, want: []int{3, 1, 2}},
+		{name: "status ascending", sortBy: SortByStatus, desc: false, want: []int{1, 3, 2}},
+		{name: "title ascending", sortBy: SortByTitle, desc: false, want: []int{3, 1, 2}},
 		{name: "title descending", sortBy: SortByTitle, desc: true, want: []int{2, 1, 3}},
 	}
 
@@ -141,15 +153,30 @@ func TestSortListEntries(t *testing.T) {
 func TestValidateListOptions(t *testing.T) {
 	t.Parallel()
 
-	if err := validateListOptions(ListOptions{Status: "accepted", SortBy: SortByDate}); err != nil {
+	valid := ListOptions{
+		Status: testStatus,
+		SortBy: SortByDate,
+		Desc:   false,
+	}
+	if err := validateListOptions(valid); err != nil {
 		t.Errorf("valid options rejected: %v", err)
 	}
 
-	if err := validateListOptions(ListOptions{Status: "unknown"}); err == nil {
+	badStatus := ListOptions{
+		Status: "unknown",
+		SortBy: "",
+		Desc:   false,
+	}
+	if err := validateListOptions(badStatus); err == nil {
 		t.Error("invalid status accepted")
 	}
 
-	if err := validateListOptions(ListOptions{SortBy: "unknown"}); err == nil {
+	badSort := ListOptions{
+		Status: "",
+		SortBy: "unknown",
+		Desc:   false,
+	}
+	if err := validateListOptions(badSort); err == nil {
 		t.Error("invalid sort accepted")
 	}
 }

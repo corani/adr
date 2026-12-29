@@ -10,8 +10,11 @@ import (
 
 func NewListCommand(conf *config.Config) *cobra.Command {
 	var format string
+
 	var status string
+
 	var sortBy string
+
 	var desc bool
 
 	//nolint:exhaustruct_v5
