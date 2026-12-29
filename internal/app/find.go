@@ -11,6 +11,7 @@ import (
 
 	"github.com/corani/adr/config"
 	"github.com/corani/adr/internal/adr"
+	"github.com/goccy/go-yaml"
 )
 
 func Find(conf *config.Config, query string, fullText bool, format Format) error {
@@ -88,9 +89,20 @@ func matches(pattern *regexp.Regexp, entry *adr.Adr, fullText bool) bool {
 		return false
 	}
 
-	return slices.ContainsFunc([]string{
+	if slices.ContainsFunc([]string{
 		string(entry.Status),
 		entry.Date,
 		string(entry.Body),
-	}, pattern.MatchString)
+	}, pattern.MatchString) {
+		return true
+	}
+
+	if len(entry.Custom) == 0 {
+		return false
+	}
+
+	// Keep keys and nested values on one line for multi-word queries.
+	custom, err := yaml.MarshalWithOptions(entry.Custom, yaml.Flow(true))
+
+	return err == nil && pattern.Match(custom)
 }

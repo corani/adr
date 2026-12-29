@@ -12,8 +12,8 @@ import (
 
 	"github.com/adrg/frontmatter"
 	"github.com/corani/adr/config"
-	"github.com/gosimple/slug"
 	"github.com/goccy/go-yaml"
+	"github.com/gosimple/slug"
 )
 
 type Status string
@@ -28,14 +28,15 @@ const (
 type Number int
 
 type Adr struct {
-	Filename string `yaml:"-"`
-	Type     string `yaml:"type"`
-	Number   Number `yaml:"number"`
-	Title    string `yaml:"title"`
-	Date     string `yaml:"date"`
-	Status   Status `yaml:"status"`
-	Link     Number `yaml:"link,omitempty"`
-	Body     []byte `yaml:"-"`
+	Filename string         `yaml:"-"`
+	Type     string         `yaml:"type"`
+	Number   Number         `yaml:"number"`
+	Title    string         `yaml:"title"`
+	Date     string         `yaml:"date"`
+	Status   Status         `yaml:"status"`
+	Link     Number         `yaml:"link,omitempty"`
+	Custom   map[string]any `yaml:",inline"`
+	Body     []byte         `yaml:"-"`
 }
 
 type Adrs map[Number]*Adr
@@ -149,6 +150,7 @@ func Create(conf *config.Config, title string) (*Adr, error) {
 		Date:     time.Now().Format("2006-01-02"),
 		Link:     0,
 		Type:     "",
+		Custom:   nil,
 		Body:     nil,
 	}
 

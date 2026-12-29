@@ -5,8 +5,8 @@ A simple command-line tool to manage ADRs in markdown format.
 ## Usage
 
 - `adr init [path]`
-  Initialize the ADR path and create a `template.md`. Feel free to update the template, but leave
-  the yaml front-matter intact.
+  Initialize the ADR path and create a `template.md`. Keep the standard YAML frontmatter fields.
+  You can add custom fields such as `owner: payments` or `tags: [storage, backend]`.
 - `adr new <title>`
   Create a new ADR with the given title and open it in your `$EDITOR`.
 - `adr show <id>`
@@ -20,7 +20,8 @@ A simple command-line tool to manage ADRs in markdown format.
 - `adr find <query>`
   Find ADRs whose title matches the query. Words are matched in order, case-insensitively, with
   anything allowed between them. Use `--text` / `-t` to also search frontmatter fields and the body.
+  For example, `adr find --text "owner payments"` also matches the custom field above.
   Use `--format` / `-f` to control output: `md` (default), `raw`, `json`.
 - `adr update <id> <status>`
   Update the ADR with the given id, setting the status to one of: `proposed`, `accepted`,
-  `deprecated` or `superseded`.
+  `deprecated` or `superseded`. Custom YAML fields are preserved when the status changes.

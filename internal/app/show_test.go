@@ -20,6 +20,7 @@ func TestShowJSON(t *testing.T) {
 		Status:   adr.StatusAccepted,
 		Date:     testDate,
 		Link:     0,
+		Custom:   nil,
 		Body:     []byte("  We chose PostgreSQL.\n"),
 	}
 
@@ -63,6 +64,7 @@ func TestShowMarkdownRaw(t *testing.T) {
 		Status:   adr.StatusAccepted,
 		Date:     testDate,
 		Link:     0,
+		Custom:   nil,
 		Body:     []byte("We chose PostgreSQL.\n"),
 	}
 
