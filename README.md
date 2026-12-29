@@ -16,6 +16,8 @@ A simple command-line tool to manage ADRs in markdown format.
   Open the ADR with the given id in your `$EDITOR`.
 - `adr list`
   List all ADRs with their status, date and title.
+  Use `--status` / `-s` to filter by status (`proposed`, `accepted`, `deprecated`, `superseded`),
+  `--sort` to order by `number` (default), `date`, `status` or `title`, and `--desc` / `-r` to reverse the order.
   Use `--format` / `-f` to control output: `md` (default, rendered markdown), `raw` (unrendered markdown), `json` (structured JSON).
 - `adr find <query>`
   Find ADRs whose title matches the query. Words are matched in order, case-insensitively, with
