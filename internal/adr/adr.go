@@ -140,7 +140,7 @@ func List(conf *config.Config) (Adrs, error) {
 	return list, nil
 }
 
-func Create(conf *config.Config, title string) (*Adr, error) {
+func Create(conf *config.Config, title string, link Number) (*Adr, error) {
 	var id Number //nolint:varnamelen
 
 	err := ForEach(conf, func(v *Adr) error {
@@ -162,7 +162,7 @@ func Create(conf *config.Config, title string) (*Adr, error) {
 		Title:    title,
 		Status:   StatusProposed,
 		Date:     time.Now().Format("2006-01-02"),
-		Link:     0,
+		Link:     link,
 		Type:     "",
 		Custom:   nil,
 		Body:     nil,

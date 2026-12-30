@@ -18,6 +18,7 @@ type adrShowEntry struct {
 	Title    string `json:"title"`
 	Status   string `json:"status"`
 	Date     string `json:"date"`
+	Link     int    `json:"link,omitempty"`
 	Filepath string `json:"filepath"`
 	Body     string `json:"body"`
 }
@@ -44,6 +45,7 @@ func showJSON(writer io.Writer, found *adr.Adr) error {
 		Title:    found.Title,
 		Status:   string(found.Status),
 		Date:     found.Date,
+		Link:     int(found.Link),
 		Filepath: found.Filename,
 		Body:     strings.TrimSpace(string(found.Body)),
 	}
@@ -61,14 +63,20 @@ func showJSON(writer io.Writer, found *adr.Adr) error {
 }
 
 func showMarkdown(writer io.Writer, found *adr.Adr, format Format) error {
-	meta := strings.Join([]string{
+	rows := []string{
 		"| field | value |",
 		"|-------|-------|",
 		fmt.Sprintf("| Filename | %s |", found.Filename),
 		fmt.Sprintf("| Number | %04d |", found.Number),
 		fmt.Sprintf("| Date | %s |", found.Date),
 		fmt.Sprintf("| Status | %s |", found.Status),
-	}, "\n") + "\n\n" + reflowBody(string(found.Body))
+	}
+
+	if found.Link > 0 {
+		rows = append(rows, fmt.Sprintf("| Link | %04d |", found.Link))
+	}
+
+	meta := strings.Join(rows, "\n") + "\n\n" + reflowBody(string(found.Body))
 
 	if format == FormatRaw {
 		if _, err := fmt.Fprint(writer, meta); err != nil {

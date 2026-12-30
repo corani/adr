@@ -9,6 +9,7 @@ A simple command-line tool to manage ADRs in markdown format.
   You can add custom fields such as `owner: payments` or `tags: [storage, backend]`.
 - `adr new <title>`
   Create a new ADR with the given title and open it in your `$EDITOR`.
+  Use `--supersedes` / `-s` to mark an existing ADR as `superseded` and link both ADRs.
 - `adr show <id>`
   Show the ADR with the given id.
   Use `--format` / `-f` to control output: `md` (default, rendered markdown), `raw` (unrendered markdown), `json` (structured JSON with frontmatter fields and body as separate keys).
@@ -27,3 +28,4 @@ A simple command-line tool to manage ADRs in markdown format.
 - `adr update <id> <status>`
   Update the ADR with the given id, setting the status to one of: `proposed`, `accepted`,
   `deprecated` or `superseded`. Custom YAML fields are preserved when the status changes.
+  Use `--supersedes` / `-s` to mark an existing ADR as `superseded` and link both ADRs.

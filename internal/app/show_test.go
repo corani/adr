@@ -84,3 +84,49 @@ func TestShowMarkdownRaw(t *testing.T) {
 		t.Errorf("output missing body\ngot: %s", out)
 	}
 }
+
+func TestShowIncludesLinkWhenSet(t *testing.T) {
+	t.Parallel()
+
+	const linkedNumber = 2
+
+	entry := &adr.Adr{
+		Filename: testFilename,
+		Type:     "",
+		Number:   1,
+		Title:    testTitle,
+		Status:   adr.StatusSuperseded,
+		Date:     testDate,
+		Link:     linkedNumber,
+		Custom:   nil,
+		Body:     []byte("Superseded.\n"),
+	}
+
+	var jsonBuf bytes.Buffer
+
+	if err := showJSON(&jsonBuf, entry); err != nil {
+		t.Fatalf("showJSON: %v", err)
+	}
+
+	var got struct {
+		Link int `json:"link"`
+	}
+
+	if err := json.Unmarshal(jsonBuf.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+
+	if got.Link != linkedNumber {
+		t.Errorf("JSON link = %d, want %d", got.Link, linkedNumber)
+	}
+
+	var mdBuf bytes.Buffer
+
+	if err := showMarkdown(&mdBuf, entry, FormatRaw); err != nil {
+		t.Fatalf("showMarkdown: %v", err)
+	}
+
+	if !strings.Contains(mdBuf.String(), "| Link | 0002 |") {
+		t.Errorf("markdown missing Link row:\n%s", mdBuf.String())
+	}
+}
