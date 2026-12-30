@@ -12,10 +12,10 @@ import (
 	"github.com/adrg/frontmatter"
 	"github.com/corani/adr/config"
 	"github.com/corani/adr/internal/adr"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/extension"
+	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/text"
 )
 
 const (
@@ -93,8 +93,8 @@ func rewriteADRBody(path string, prefix []byte, linkedBody string) error {
 
 func linkADRMentions(body string, adrs adr.Adrs, self adr.Number) string {
 	source := []byte(body)
-	markdownParser := goldmark.New(goldmark.WithExtensions(extension.GFM))
-	doc := markdownParser.Parser().Parse(text.NewReader(source))
+	markdownParser := parser.New(parser.WithExtensions(extension.NewGFMParser()))
+	doc := markdownParser.Parse(source)
 
 	replacements := collectADRReplacements(doc, source, adrs, self)
 	if len(replacements) == 0 {
@@ -113,12 +113,12 @@ func collectADRReplacements(doc ast.Node, source []byte, adrs adr.Adrs, self adr
 		}
 
 		switch typed := node.(type) {
-		case *ast.CodeBlock, *ast.FencedCodeBlock, *ast.CodeSpan,
+		case *ast.CodeBlock, *ast.CodeSpan,
 			*ast.Link, *ast.Image, *ast.AutoLink,
 			*ast.HTMLBlock, *ast.RawHTML, *ast.LinkReferenceDefinition:
 			return ast.WalkSkipChildren, nil
 		case *ast.Text:
-			replacements = appendSegmentReplacements(replacements, source, typed.Segment, adrs, self)
+			replacements = appendSegmentReplacements(replacements, source, typed.Value.Index(), adrs, self)
 		}
 
 		return ast.WalkContinue, nil
@@ -153,7 +153,7 @@ func applyReplacements(source []byte, replacements []textReplacement) string {
 func appendSegmentReplacements(
 	dst []textReplacement,
 	source []byte,
-	seg text.Segment,
+	seg text.Index,
 	adrs adr.Adrs,
 	self adr.Number,
 ) []textReplacement {
