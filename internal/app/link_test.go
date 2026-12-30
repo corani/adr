@@ -92,12 +92,73 @@ func linkMentionTestCases() []linkTestCase {
 	}
 }
 
+func linkMentionEdgeTestCases() []linkTestCase {
+	return []linkTestCase{
+		{
+			name: "skips indented code blocks",
+			self: 2,
+			input: "You can create code blocks\n\n    // ADR-0001 in indented block\n" +
+				"\n\tADR-0001 in tab block\n\nBack to ADR-0001.\n",
+			want: "You can create code blocks\n\n    // ADR-0001 in indented block\n" +
+				"\n\tADR-0001 in tab block\n\nBack to [ADR-0001](0001-use-mysql.md).\n",
+		},
+		{
+			name: "skips reference links and link reference definitions",
+			self: 2,
+			input: "See [see ADR-0001][example], [links][ADR-0001], [ADR-0001][], [ADR-0001].\n\n" +
+				"[example]: http://example.com/ADR-0001 \"ADR-0001 link\"\n" +
+				"[ADR-0001]: http://example.com \"Example ADR-0001\"\n\n" +
+				"Plain ADR-0001 mention.\n",
+			want: "See [see ADR-0001][example], [links][ADR-0001], [ADR-0001][], [ADR-0001].\n\n" +
+				"[example]: http://example.com/ADR-0001 \"ADR-0001 link\"\n" +
+				"[ADR-0001]: http://example.com \"Example ADR-0001\"\n\n" +
+				"Plain [ADR-0001](0001-use-mysql.md) mention.\n",
+		},
+		{
+			name:  "skips unresolved reference link labels",
+			self:  2,
+			input: "See [links][ADR-0001] and plain ADR-0001.\n",
+			want:  "See [links][ADR-0001] and plain [ADR-0001](0001-use-mysql.md).\n",
+		},
+		{
+			name: "skips multi-line inline links and multi-line code spans",
+			self: 2,
+			input: "See [details about\nADR-0001](0001-use-mysql.md) and `code\nADR-0001`.\n\n" +
+				"Plain ADR-0001.\n",
+			want: "See [details about\nADR-0001](0001-use-mysql.md) and `code\nADR-0001`.\n\n" +
+				"Plain [ADR-0001](0001-use-mysql.md).\n",
+		},
+		{
+			name: "skips autolinks, images, HTML, escapes, and identifier boundaries",
+			self: 2,
+			input: "See <https://example.com/ADR-0001>, ![ADR-0001](diagram.png), <!-- ADR-0001 -->.\n\n" +
+				"<div>\nADR-0001\n</div>\n\n" +
+				"Keep \\ADR-0001 and foo_ADR-0001 and my-ADR-0001 and ADR-0001.md untouched.\n",
+			want: "See <https://example.com/ADR-0001>, ![ADR-0001](diagram.png), <!-- ADR-0001 -->.\n\n" +
+				"<div>\nADR-0001\n</div>\n\n" +
+				"Keep \\ADR-0001 and foo_ADR-0001 and my-ADR-0001 and ADR-0001.md untouched.\n",
+		},
+		{
+			name: "links mentions inside emphasis, lists, blockquotes, and tables",
+			self: 2,
+			input: "Note **ADR-0001** here.\n\n- Supersedes ADR-0001\n\n> See ADR-0001\n\n" +
+				"| Ref |\n|-----|\n| ADR-0001 |\n",
+			want: "Note **[ADR-0001](0001-use-mysql.md)** here.\n\n" +
+				"- Supersedes [ADR-0001](0001-use-mysql.md)\n\n" +
+				"> See [ADR-0001](0001-use-mysql.md)\n\n" +
+				"| Ref |\n|-----|\n| [ADR-0001](0001-use-mysql.md) |\n",
+		},
+	}
+}
+
 func TestLinkADRMentions(t *testing.T) {
 	t.Parallel()
 
 	adrs := sampleLinkTestADRs()
 
-	for _, testCase := range linkMentionTestCases() {
+	cases := append(linkMentionTestCases(), linkMentionEdgeTestCases()...)
+
+	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 

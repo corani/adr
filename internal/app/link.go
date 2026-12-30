@@ -2,24 +2,33 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/adrg/frontmatter"
 	"github.com/corani/adr/config"
 	"github.com/corani/adr/internal/adr"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/text"
 )
 
 const (
 	adrPrefix       = "ADR-"
-	minFenceLen     = 3
-	maxFenceIndent  = 3
-	escapeSeqLen    = 2
 	defaultFileMode = 0o600
+	refOpenOffset   = 2
 )
+
+type textReplacement struct {
+	start int
+	end   int
+	value string
+}
 
 func linkADRReferences(conf *config.Config, number adr.Number) error {
 	list, err := adr.List(conf)
@@ -83,327 +92,165 @@ func rewriteADRBody(path string, prefix []byte, linkedBody string) error {
 }
 
 func linkADRMentions(body string, adrs adr.Adrs, self adr.Number) string {
-	lines := strings.Split(body, "\n")
+	source := []byte(body)
+	markdownParser := goldmark.New(goldmark.WithExtensions(extension.GFM))
+	doc := markdownParser.Parser().Parse(text.NewReader(source))
 
-	var (
-		inFence   bool
-		fenceChar byte
-		fenceLen  int
-	)
-
-	for idx, line := range lines {
-		if inFence {
-			if isClosingFence(line, fenceChar, fenceLen) {
-				inFence = false
-			}
-
-			continue
-		}
-
-		if char, length, ok := parseFence(line); ok {
-			inFence = true
-			fenceChar = char
-			fenceLen = length
-
-			continue
-		}
-
-		lines[idx] = linkADRMentionsInLine(line, adrs, self)
+	replacements := collectADRReplacements(doc, source, adrs, self)
+	if len(replacements) == 0 {
+		return body
 	}
 
-	return strings.Join(lines, "\n")
+	return applyReplacements(source, replacements)
 }
 
-func linkADRMentionsInLine(line string, adrs adr.Adrs, self adr.Number) string {
-	var out strings.Builder
+func collectADRReplacements(doc ast.Node, source []byte, adrs adr.Adrs, self adr.Number) []textReplacement {
+	var replacements []textReplacement
 
-	for idx := 0; idx < len(line); {
-		if nextIdx, skipped := skipSpecialToken(line, idx); skipped {
-			out.WriteString(line[idx:nextIdx])
+	err := ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
 
-			idx = nextIdx
+		switch typed := node.(type) {
+		case *ast.CodeBlock, *ast.FencedCodeBlock, *ast.CodeSpan,
+			*ast.Link, *ast.Image, *ast.AutoLink,
+			*ast.HTMLBlock, *ast.RawHTML, *ast.LinkReferenceDefinition:
+			return ast.WalkSkipChildren, nil
+		case *ast.Text:
+			replacements = appendSegmentReplacements(replacements, source, typed.Segment, adrs, self)
+		}
+
+		return ast.WalkContinue, nil
+	})
+	if err != nil {
+		return nil
+	}
+
+	return replacements
+}
+
+func applyReplacements(source []byte, replacements []textReplacement) string {
+	slices.SortFunc(replacements, func(left, right textReplacement) int {
+		return cmp.Compare(left.start, right.start)
+	})
+
+	out := slices.Clone(source)
+	prevStart := len(source)
+
+	for _, rep := range slices.Backward(replacements) {
+		if rep.end > prevStart {
+			continue
+		}
+
+		out = slices.Replace(out, rep.start, rep.end, []byte(rep.value)...)
+		prevStart = rep.start
+	}
+
+	return string(out)
+}
+
+func appendSegmentReplacements(
+	dst []textReplacement,
+	source []byte,
+	seg text.Segment,
+	adrs adr.Adrs,
+	self adr.Number,
+) []textReplacement {
+	if seg.IsEmpty() || seg.Start < 0 || seg.Stop > len(source) || seg.Start >= seg.Stop {
+		return dst
+	}
+
+	for idx := seg.Start; idx < seg.Stop; {
+		if rep, ok := matchADRReplacement(source, idx, seg.Stop, adrs, self); ok {
+			dst = append(dst, rep)
+			idx = rep.end
 
 			continue
 		}
 
-		if nextIdx, replaced, ok := formatADRMatch(line, idx, adrs, self); ok {
-			out.WriteString(replaced)
-
-			idx = nextIdx
-
-			continue
-		}
-
-		out.WriteByte(line[idx])
 		idx++
 	}
 
-	return out.String()
+	return dst
 }
 
-func skipSpecialToken(line string, idx int) (int, bool) {
-	if line[idx] == '\\' && idx+1 < len(line) {
-		return idx + escapeSeqLen, true
-	}
-
-	if line[idx] == '`' {
-		return skipCodeSpan(line, idx), true
-	}
-
-	if line[idx] == '[' {
-		if nextIdx, ok := skipMarkdownLink(line, idx); ok {
-			return nextIdx, true
-		}
-	}
-
-	return skipURL(line, idx)
-}
-
-func formatADRMatch(line string, idx int, adrs adr.Adrs, self adr.Number) (int, string, bool) {
-	endIdx, num, ok := matchADRReference(line, idx)
-	if !ok {
-		return 0, "", false
-	}
-
-	target, exists := adrs[num]
-	if !exists || target.Number == self {
-		return 0, "", false
-	}
-
-	return endIdx, "[" + line[idx:endIdx] + "](" + target.Filename + ")", true
-}
-
-func parseFence(line string) (byte, int, bool) {
-	pos := skipLeadingSpaces(line, maxFenceIndent)
-	if pos >= len(line) {
-		return 0, 0, false
-	}
-
-	char := line[pos]
-	if char != '`' && char != '~' {
-		return 0, 0, false
-	}
-
-	count := countRepeated(line, pos, char)
-	if count < minFenceLen {
-		return 0, 0, false
-	}
-
-	if char == '`' && strings.IndexByte(line[pos+count:], '`') >= 0 {
-		return 0, 0, false
-	}
-
-	return char, count, true
-}
-
-func isClosingFence(line string, fenceChar byte, minLen int) bool {
-	pos := skipLeadingSpaces(line, maxFenceIndent)
-	if pos >= len(line) || line[pos] != fenceChar {
-		return false
-	}
-
-	count := countRepeated(line, pos, fenceChar)
-	if count < minLen {
-		return false
-	}
-
-	rest := strings.TrimRight(line[pos+count:], " \t\r")
-
-	return rest == ""
-}
-
-func skipLeadingSpaces(line string, maxSpaces int) int {
-	pos := 0
-	for pos < len(line) && pos < maxSpaces && line[pos] == ' ' {
-		pos++
-	}
-
-	return pos
-}
-
-func countRepeated(line string, start int, target byte) int {
-	count := 0
-	for start+count < len(line) && line[start+count] == target {
-		count++
-	}
-
-	return count
-}
-
-func skipCodeSpan(line string, start int) int {
-	tickCount := countRepeated(line, start, '`')
-	pos := start + tickCount
-
-	for pos < len(line) {
-		if line[pos] != '`' {
-			pos++
-
-			continue
-		}
-
-		closing := countRepeated(line, pos, '`')
-		if closing == tickCount {
-			return pos + closing
-		}
-
-		pos += closing
-	}
-
-	return start + tickCount
-}
-
-func skipMarkdownLink(line string, start int) (int, bool) {
-	pos, ok := findClosingBracket(line, start)
-	if !ok || pos >= len(line) {
-		return 0, false
-	}
-
-	switch line[pos] {
-	case '(':
-		return skipLinkDestination(line, pos)
-	case '[':
-		return skipBracketRef(line, pos)
-	default:
-		return 0, false
-	}
-}
-
-func findClosingBracket(line string, start int) (int, bool) {
-	pos := start + 1
-	depth := 1
-
-	for pos < len(line) && depth > 0 {
-		switch line[pos] {
-		case '\\':
-			if pos+1 < len(line) {
-				pos += escapeSeqLen
-
-				continue
-			}
-		case '`':
-			pos = skipCodeSpan(line, pos)
-
-			continue
-		case '[':
-			depth++
-		case ']':
-			depth--
-		}
-
-		pos++
-	}
-
-	return pos, depth == 0
-}
-
-func skipLinkDestination(line string, start int) (int, bool) {
-	pos := start + 1
-	depth := 1
-
-	for pos < len(line) && depth > 0 {
-		switch line[pos] {
-		case '\\':
-			if pos+1 < len(line) {
-				pos += escapeSeqLen
-
-				continue
-			}
-		case '(':
-			depth++
-		case ')':
-			depth--
-		}
-
-		pos++
-	}
-
-	if depth != 0 {
-		return 0, false
-	}
-
-	return pos, true
-}
-
-func skipBracketRef(line string, start int) (int, bool) {
-	pos := start + 1
-
-	for pos < len(line) {
-		if line[pos] == '\\' && pos+1 < len(line) {
-			pos += escapeSeqLen
-
-			continue
-		}
-
-		if line[pos] == ']' {
-			return pos + 1, true
-		}
-
-		pos++
-	}
-
-	return 0, false
-}
-
-func skipURL(line string, start int) (int, bool) {
-	if !strings.HasPrefix(line[start:], "https://") && !strings.HasPrefix(line[start:], "http://") {
-		return 0, false
-	}
-
-	pos := start
-	for pos < len(line) {
-		switch line[pos] {
-		case ' ', '\t', '\r', '>', ')', ']':
-			return pos, true
-		}
-
-		pos++
-	}
-
-	return pos, true
-}
-
-func matchADRReference(line string, start int) (int, adr.Number, bool) {
-	if !strings.HasPrefix(line[start:], adrPrefix) {
-		return 0, 0, false
+func matchADRReplacement(
+	source []byte,
+	start int,
+	segStop int,
+	adrs adr.Adrs,
+	self adr.Number,
+) (textReplacement, bool) {
+	if !bytes.HasPrefix(source[start:segStop], []byte(adrPrefix)) {
+		return textReplacement{start: 0, end: 0, value: ""}, false
 	}
 
 	digitsStart := start + len(adrPrefix)
 	pos := digitsStart
 
-	for pos < len(line) && isASCIIDigit(line[pos]) {
+	for pos < segStop && isASCIIDigit(source[pos]) {
 		pos++
 	}
 
-	if pos == digitsStart || !validADRBoundaries(line, start, pos) {
-		return 0, 0, false
+	if pos == digitsStart || !validADRBoundaries(source, start, pos) {
+		return textReplacement{start: 0, end: 0, value: ""}, false
 	}
 
-	num, err := strconv.Atoi(line[digitsStart:pos])
+	num, err := strconv.Atoi(string(source[digitsStart:pos]))
 	if err != nil {
-		return 0, 0, false
+		return textReplacement{start: 0, end: 0, value: ""}, false
 	}
 
-	return pos, adr.Number(num), true
+	target, exists := adrs[adr.Number(num)]
+	if !exists || target.Number == self {
+		return textReplacement{start: 0, end: 0, value: ""}, false
+	}
+
+	return textReplacement{
+		start: start,
+		end:   pos,
+		value: "[" + string(source[start:pos]) + "](" + target.Filename + ")",
+	}, true
 }
 
-func validADRBoundaries(line string, start, end int) bool {
-	if start > 0 && isBlockedBeforeADR(line[start-1]) {
+func validADRBoundaries(source []byte, start, end int) bool {
+	return !isBlockedBeforeADR(source, start) && !isBlockedAfterADR(source, end)
+}
+
+func isBlockedBeforeADR(source []byte, start int) bool {
+	if start <= 0 {
 		return false
 	}
 
-	if end >= len(line) {
+	prev := source[start-1]
+	if isASCIIAlphaNum(prev) || isBlockedPrefixChar(prev) {
 		return true
 	}
 
-	if isBlockedAfterADR(line[end]) {
+	return prev == '[' && start >= refOpenOffset && source[start-refOpenOffset] == ']'
+}
+
+func isBlockedPrefixChar(char byte) bool {
+	switch char {
+	case '_', '-', '/', '\\', ':', '@':
+		return true
+	default:
+		return false
+	}
+}
+
+func isBlockedAfterADR(source []byte, end int) bool {
+	if end >= len(source) {
 		return false
 	}
 
-	if line[end] == '.' && end+1 < len(line) && isASCIIAlphaNum(line[end+1]) {
-		return false
+	next := source[end]
+	if isASCIIAlphaNum(next) || next == '_' || next == '-' || next == '/' {
+		return true
 	}
 
-	return true
+	return next == '.' && end+1 < len(source) && isASCIIAlphaNum(source[end+1])
 }
 
 func isASCIIDigit(char byte) bool {
@@ -412,12 +259,4 @@ func isASCIIDigit(char byte) bool {
 
 func isASCIIAlphaNum(char byte) bool {
 	return (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || isASCIIDigit(char)
-}
-
-func isBlockedBeforeADR(char byte) bool {
-	return isASCIIAlphaNum(char) || char == '_' || char == '-' || char == '/'
-}
-
-func isBlockedAfterADR(char byte) bool {
-	return isASCIIAlphaNum(char) || char == '_' || char == '-'
 }
