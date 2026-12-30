@@ -45,6 +45,10 @@ func Edit(ctx context.Context, conf *config.Config, number int) error {
 		return fmt.Errorf("%w: edit: %w", ErrInternal, err)
 	}
 
+	if err := linkADRReferences(conf, found.Number); err != nil {
+		return fmt.Errorf("%w: edit: %w", ErrInternal, err)
+	}
+
 	if err := adr.Index(conf); err != nil {
 		return fmt.Errorf("%w: edit: %w", ErrInternal, err)
 	}
