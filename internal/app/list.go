@@ -13,17 +13,34 @@ import (
 	"github.com/corani/adr/internal/adr"
 )
 
+type Status = adr.Status
+
+type SortBy string
+
 const (
-	SortByNumber = "number"
-	SortByDate   = "date"
-	SortByStatus = "status"
-	SortByTitle  = "title"
+	SortByNumber SortBy = "number"
+	SortByDate   SortBy = "date"
+	SortByStatus SortBy = "status"
+	SortByTitle  SortBy = "title"
 )
+
+func (s SortBy) Valid() []string {
+	return []string{
+		string(SortByNumber),
+		string(SortByDate),
+		string(SortByStatus),
+		string(SortByTitle),
+	}
+}
+
+func (s SortBy) IsValid() bool {
+	return slices.Contains(s.Valid(), string(s))
+}
 
 // ListOptions controls filtering and ordering of the ADR list.
 type ListOptions struct {
-	Status string
-	SortBy string
+	Status Status
+	SortBy SortBy
 	Desc   bool
 }
 
@@ -64,49 +81,38 @@ func List(conf *config.Config, format Format, options ListOptions) error {
 
 func validateListOptions(options ListOptions) error {
 	if options.Status != "" {
-		valid := []string{
-			string(adr.StatusProposed),
-			string(adr.StatusAccepted),
-			string(adr.StatusDeprecated),
-			string(adr.StatusSuperseded),
-		}
-		if !slices.Contains(valid, options.Status) {
+		if !options.Status.IsValid() {
 			return fmt.Errorf(
 				"%w: list: invalid status %q: must be one of: %s",
 				ErrInternal,
 				options.Status,
-				strings.Join(valid, ", "),
+				strings.Join(options.Status.Valid(), ", "),
 			)
 		}
 	}
 
-	if options.SortBy != "" &&
-		options.SortBy != SortByNumber &&
-		options.SortBy != SortByDate &&
-		options.SortBy != SortByStatus &&
-		options.SortBy != SortByTitle {
-		return fmt.Errorf(
-			"%w: list: invalid sort %q: must be one of: %s, %s, %s, %s",
-			ErrInternal,
-			options.SortBy,
-			SortByNumber,
-			SortByDate,
-			SortByStatus,
-			SortByTitle,
-		)
+	if options.SortBy != "" {
+		if !options.SortBy.IsValid() {
+			return fmt.Errorf(
+				"%w: list: invalid sort %q: must be one of: %s",
+				ErrInternal,
+				options.SortBy,
+				strings.Join(options.SortBy.Valid(), ", "),
+			)
+		}
 	}
 
 	return nil
 }
 
-func filterListEntries(entries []adrListEntry, status string) []adrListEntry {
+func filterListEntries(entries []adrListEntry, status Status) []adrListEntry {
 	if status == "" {
 		return entries
 	}
 
 	filtered := make([]adrListEntry, 0, len(entries))
 	for _, entry := range entries {
-		if entry.Status == status {
+		if entry.Status == string(status) {
 			filtered = append(filtered, entry)
 		}
 	}
@@ -114,7 +120,7 @@ func filterListEntries(entries []adrListEntry, status string) []adrListEntry {
 	return filtered
 }
 
-func sortListEntries(entries []adrListEntry, sortBy string, desc bool) {
+func sortListEntries(entries []adrListEntry, sortBy SortBy, desc bool) {
 	slices.SortFunc(entries, func(left, right adrListEntry) int {
 		var result int
 
@@ -125,10 +131,14 @@ func sortListEntries(entries []adrListEntry, sortBy string, desc bool) {
 			result = cmp.Compare(left.Status, right.Status)
 		case SortByTitle:
 			result = cmp.Compare(strings.ToLower(left.Title), strings.ToLower(right.Title))
+		case SortByNumber:
+			fallthrough
 		default:
 			result = cmp.Compare(left.Number, right.Number)
 		}
 
+		// NOTE: adr number is always unique, so when we sort by number (the default)
+		// `result` will never be zero here.
 		if result == 0 {
 			return cmp.Compare(left.Number, right.Number)
 		}

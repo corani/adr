@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"text/template"
 	"time"
 
@@ -24,6 +25,19 @@ const (
 	StatusDeprecated Status = "deprecated"
 	StatusSuperseded Status = "superseded"
 )
+
+func (s Status) Valid() []string {
+	return []string{
+		string(StatusProposed),
+		string(StatusAccepted),
+		string(StatusDeprecated),
+		string(StatusSuperseded),
+	}
+}
+
+func (s Status) IsValid() bool {
+	return slices.Contains(s.Valid(), string(s))
+}
 
 type Number int
 

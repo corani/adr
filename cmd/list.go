@@ -9,13 +9,12 @@ import (
 )
 
 func NewListCommand(conf *config.Config) *cobra.Command {
-	var format string
-
-	var status string
-
-	var sortBy string
-
-	var desc bool
+	var (
+		format string
+		status string
+		sortBy string
+		desc   bool
+	)
 
 	//nolint:exhaustruct_v5
 	cmd := &cobra.Command{
@@ -36,8 +35,8 @@ default), raw (plain markdown table), or json (machine-readable).`,
 			}
 
 			options := app.ListOptions{
-				Status: status,
-				SortBy: sortBy,
+				Status: app.Status(status),
+				SortBy: app.SortBy(sortBy),
 				Desc:   desc,
 			}
 
@@ -49,7 +48,7 @@ default), raw (plain markdown table), or json (machine-readable).`,
 
 	cmd.Flags().StringVarP(&format, "format", "f", string(app.FormatMd), "output format: md, raw, json")
 	cmd.Flags().StringVarP(&status, "status", "s", "", "filter by status: proposed, accepted, deprecated, superseded")
-	cmd.Flags().StringVar(&sortBy, "sort", app.SortByNumber, "sort by: number, date, status, title")
+	cmd.Flags().StringVar(&sortBy, "sort", string(app.SortByNumber), "sort by: number, date, status, title")
 	cmd.Flags().BoolVarP(&desc, "desc", "r", false, "sort in descending order")
 
 	return cmd

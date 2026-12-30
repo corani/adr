@@ -121,7 +121,7 @@ func TestSortListEntries(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		sortBy string
+		sortBy SortBy
 		desc   bool
 		want   []int
 	}{
