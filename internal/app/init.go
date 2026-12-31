@@ -17,10 +17,14 @@ func InitConfig(path string) (*config.Config, error) {
 		return nil, fmt.Errorf("%w: init: %w", ErrInternal, err)
 	}
 
+	// The template names start with an underscore so that static site
+	// generators such as Jekyll (GitHub Pages) skip them: the templates
+	// contain Go template syntax (e.g. "{{.Number}}") that would
+	// otherwise be processed as Liquid and break the site build.
 	conf := &config.Config{
 		Root:          path,
-		AdrTemplate:   filepath.Join(path, "adr-template.md"),
-		IndexTemplate: filepath.Join(path, "index-template.md"),
+		AdrTemplate:   filepath.Join(path, "_adr-template.md"),
+		IndexTemplate: filepath.Join(path, "_index-template.md"),
 		Project:       root,
 	}
 
