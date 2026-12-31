@@ -90,29 +90,34 @@ func TestCreateWithYAMLSpecialCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const title = `Auth: use "OAuth2" #1`
-
-	first, err := Create(conf, title, 0)
-	if err != nil {
-		t.Fatal(err)
+	titles := []string{
+		"Auth: use OAuth2",
+		`Auth: use "OAuth2" #1`,
+		`Use "PostgreSQL" & 'Redis'`,
+		`[RFC] #42: C:\path\to\file`,
+		`{env: "prod"} & *alias | >literal`,
+		"Next decision",
 	}
 
-	record, err := Parse(filepath.Join(dir, first.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
+	for idx, title := range titles {
+		created, err := Create(conf, title, 0)
+		if err != nil {
+			t.Fatalf("Create(%q): %v", title, err)
+		}
 
-	if record.Title != title {
-		t.Errorf("title = %q, want %q", record.Title, title)
-	}
+		wantNumber := Number(idx + 1)
+		if created.Number != wantNumber {
+			t.Errorf("Create(%q) number = %d, want %d", title, created.Number, wantNumber)
+		}
 
-	second, err := Create(conf, "Next decision", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+		record, err := Parse(filepath.Join(dir, created.Filename))
+		if err != nil {
+			t.Fatalf("Parse(%s): %v", created.Filename, err)
+		}
 
-	if second.Number != first.Number+1 {
-		t.Errorf("number = %d, want %d", second.Number, first.Number+1)
+		if record.Title != title {
+			t.Errorf("Parse(%s) title = %q, want %q", created.Filename, record.Title, title)
+		}
 	}
 }
 
@@ -123,7 +128,7 @@ func TestListIgnoresCopiesAndBackups(t *testing.T) {
 
 	const name = "0001-real.md"
 
-	for _, filename := range []string{name, name + ".bak", "copy-" + name} {
+	for _, filename := range []string{name, name + ".bak", "copy-" + name, "README.md"} {
 		if err := os.WriteFile(filepath.Join(dir, filename), []byte("---\nnumber: 1\n---\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -134,6 +139,10 @@ func TestListIgnoresCopiesAndBackups(t *testing.T) {
 	list, err := List(conf)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	if len(list) != 1 {
+		t.Fatalf("len(list) = %d, want 1", len(list))
 	}
 
 	if list[1] == nil || list[1].Filename != name {
