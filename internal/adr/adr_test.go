@@ -9,6 +9,7 @@ import (
 
 	"github.com/adrg/frontmatter"
 	"github.com/corani/adr/config"
+	"github.com/corani/adr/internal/template"
 )
 
 func readFrontmatter(t *testing.T, data []byte) (map[string]any, []byte) {
@@ -76,5 +77,66 @@ review:
 
 	if !bytes.Equal(gotBody, wantBody) {
 		t.Errorf("body = %q, want %q", gotBody, wantBody)
+	}
+}
+
+func TestCreateWithYAMLSpecialCharacters(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	conf := &config.Config{Project: dir, Root: ".", AdrTemplate: "adr.md", IndexTemplate: ""}
+
+	if err := template.Write("adr.md", filepath.Join(dir, conf.AdrTemplate)); err != nil {
+		t.Fatal(err)
+	}
+
+	const title = `Auth: use "OAuth2" #1`
+
+	first, err := Create(conf, title, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	record, err := Parse(filepath.Join(dir, first.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if record.Title != title {
+		t.Errorf("title = %q, want %q", record.Title, title)
+	}
+
+	second, err := Create(conf, "Next decision", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if second.Number != first.Number+1 {
+		t.Errorf("number = %d, want %d", second.Number, first.Number+1)
+	}
+}
+
+func TestListIgnoresCopiesAndBackups(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	const name = "0001-real.md"
+
+	for _, filename := range []string{name, name + ".bak", "copy-" + name} {
+		if err := os.WriteFile(filepath.Join(dir, filename), []byte("---\nnumber: 1\n---\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	conf := &config.Config{Project: dir, Root: ".", AdrTemplate: "", IndexTemplate: ""}
+
+	list, err := List(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if list[1] == nil || list[1].Filename != name {
+		t.Errorf("expected %s, got %+v", name, list[1])
 	}
 }

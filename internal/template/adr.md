@@ -1,7 +1,7 @@
 ---
 type: adr
 number: {{.Number}}
-title: {{.Title}}
+title: {{printf "%q" .Title}}
 date: {{.Date}}
 status: {{.Status}}
 link: {{.Link}}

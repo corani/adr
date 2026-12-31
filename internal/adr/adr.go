@@ -121,7 +121,7 @@ func List(conf *config.Config) (Adrs, error) {
 
 	list := Adrs{}
 
-	check := regexp.MustCompile(`[0-9]+\-.*?\.md`)
+	check := regexp.MustCompile(`^[0-9]+-.*\.md$`)
 
 	for _, file := range files {
 		if file.IsDir() {
