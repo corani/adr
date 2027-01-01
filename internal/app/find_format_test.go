@@ -3,10 +3,11 @@ package app
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/corani/adr/internal/adr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFindJSON(t *testing.T) {
@@ -18,19 +19,13 @@ func TestFindJSON(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if err := findJSON(&buf, entries); err != nil {
-		t.Fatalf("findJSON: %v", err)
-	}
+	require.NoError(t, findJSON(&buf, entries))
 
 	var got []adrListEntry
 
-	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
-		t.Fatalf("unmarshal: %v\noutput: %s", err, buf.String())
-	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got), "output: %s", buf.String())
 
-	if len(got) != 1 || got[0] != entries[0] {
-		t.Errorf("got %+v, want %+v", got, entries)
-	}
+	assert.Equal(t, entries, got)
 }
 
 func TestFindMarkdownRaw(t *testing.T) {
@@ -42,23 +37,17 @@ func TestFindMarkdownRaw(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if err := renderMarkdownTable(&buf, entries, FormatRaw, "find"); err != nil {
-		t.Fatalf("renderMarkdownTable: %v", err)
-	}
+	require.NoError(t, renderMarkdownTable(&buf, entries, FormatRaw, "find"))
 
 	out := buf.String()
 
 	const wantRow = "| 0003 | 2024-03-01 | deprecated | Use Kafka |"
 
-	if !strings.Contains(out, wantRow) {
-		t.Errorf("output missing %q\ngot: %s", wantRow, out)
-	}
+	assert.Contains(t, out, wantRow)
 
 	const wantHint = "adr show <id>"
 
-	if !strings.Contains(out, wantHint) {
-		t.Errorf("output missing hint %q\ngot: %s", wantHint, out)
-	}
+	assert.Contains(t, out, wantHint)
 }
 
 func TestMatchesFormat(t *testing.T) {
@@ -78,7 +67,5 @@ func TestMatchesFormat(t *testing.T) {
 
 	re := buildQuery("postgres")
 
-	if !matches(re, entry, false) {
-		t.Error("expected title match")
-	}
+	assert.True(t, matches(re, entry, false), "expected title match")
 }

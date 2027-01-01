@@ -3,8 +3,10 @@ package app
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestListJSON(t *testing.T) {
@@ -17,24 +19,16 @@ func TestListJSON(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if err := listJSON(&buf, entries); err != nil {
-		t.Fatalf("listJSON: %v", err)
-	}
+	require.NoError(t, listJSON(&buf, entries))
 
 	var got []adrListEntry
 
-	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
-		t.Fatalf("unmarshal: %v\noutput: %s", err, buf.String())
-	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got), "output: %s", buf.String())
 
-	if len(got) != len(entries) {
-		t.Fatalf("len = %d, want %d", len(got), len(entries))
-	}
+	require.Len(t, got, len(entries))
 
 	for i, want := range entries {
-		if got[i] != want {
-			t.Errorf("[%d] = %+v, want %+v", i, got[i], want)
-		}
+		assert.Equal(t, want, got[i], "index %d", i)
 	}
 }
 
@@ -47,29 +41,21 @@ func TestListMarkdownRaw(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if err := renderMarkdownTable(&buf, entries, FormatRaw, "list"); err != nil {
-		t.Fatalf("renderMarkdownTable: %v", err)
-	}
+	require.NoError(t, renderMarkdownTable(&buf, entries, FormatRaw, "list"))
 
 	out := buf.String()
 
 	const wantHeader = "| # | date | status | title |"
 
-	if !strings.Contains(out, wantHeader) {
-		t.Errorf("output missing header %q\ngot: %s", wantHeader, out)
-	}
+	assert.Contains(t, out, wantHeader)
 
 	const wantRow = "| 0001 | 2024-01-15 | accepted | Use PostgreSQL |"
 
-	if !strings.Contains(out, wantRow) {
-		t.Errorf("output missing row %q\ngot: %s", wantRow, out)
-	}
+	assert.Contains(t, out, wantRow)
 
 	const wantHint = "adr show <id>"
 
-	if !strings.Contains(out, wantHint) {
-		t.Errorf("output missing hint %q\ngot: %s", wantHint, out)
-	}
+	assert.Contains(t, out, wantHint)
 }
 
 const (
@@ -95,17 +81,12 @@ func TestFilterListEntries(t *testing.T) {
 
 	got := filterListEntries(entries, testStatus)
 
-	if len(got) != 2 {
-		t.Fatalf("len = %d, want 2", len(got))
-	}
+	require.Len(t, got, 2)
 
-	if got[0].Number != 1 || got[1].Number != 3 {
-		t.Errorf("filtered numbers = %d, %d; want 1, 3", got[0].Number, got[1].Number)
-	}
+	assert.Equal(t, 1, got[0].Number)
+	assert.Equal(t, 3, got[1].Number)
 
-	if all := filterListEntries(entries, ""); len(all) != len(entries) {
-		t.Errorf("len with empty status = %d, want %d", len(all), len(entries))
-	}
+	assert.Len(t, filterListEntries(entries, ""), len(entries))
 }
 
 func TestSortListEntries(t *testing.T) {
@@ -141,10 +122,10 @@ func TestSortListEntries(t *testing.T) {
 			entries := makeEntries()
 			sortListEntries(entries, testCase.sortBy, testCase.desc)
 
+			require.Len(t, entries, len(testCase.want))
+
 			for idx, want := range testCase.want {
-				if entries[idx].Number != want {
-					t.Errorf("[%d] = %d, want %d", idx, entries[idx].Number, want)
-				}
+				assert.Equal(t, want, entries[idx].Number, "index %d", idx)
 			}
 		})
 	}
@@ -158,25 +139,19 @@ func TestValidateListOptions(t *testing.T) {
 		SortBy: SortByDate,
 		Desc:   false,
 	}
-	if err := validateListOptions(valid); err != nil {
-		t.Errorf("valid options rejected: %v", err)
-	}
+	require.NoError(t, validateListOptions(valid))
 
 	badStatus := ListOptions{
 		Status: "unknown",
 		SortBy: "",
 		Desc:   false,
 	}
-	if err := validateListOptions(badStatus); err == nil {
-		t.Error("invalid status accepted")
-	}
+	require.Error(t, validateListOptions(badStatus), "invalid status accepted")
 
 	badSort := ListOptions{
 		Status: "",
 		SortBy: "unknown",
 		Desc:   false,
 	}
-	if err := validateListOptions(badSort); err == nil {
-		t.Error("invalid sort accepted")
-	}
+	require.Error(t, validateListOptions(badSort), "invalid sort accepted")
 }

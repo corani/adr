@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/corani/adr/internal/adr"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestBuildQuery(t *testing.T) {
@@ -33,9 +34,7 @@ func TestBuildQuery(t *testing.T) {
 
 			re := buildQuery(test.query)
 
-			if got := re.MatchString(test.input); got != test.want {
-				t.Errorf("buildQuery(%q).MatchString(%q) = %v, want %v", test.query, test.input, got, test.want)
-			}
+			assert.Equal(t, test.want, re.MatchString(test.input), "buildQuery(%q).MatchString(%q)", test.query, test.input)
 		})
 	}
 }
@@ -79,9 +78,7 @@ func TestMatches(t *testing.T) {
 
 			re := buildQuery(test.query)
 
-			if got := matches(re, entry, test.fullText); got != test.want {
-				t.Errorf("matches(%q, fullText=%v) = %v, want %v", test.query, test.fullText, got, test.want)
-			}
+			assert.Equal(t, test.want, matches(re, entry, test.fullText), "matches(%q, fullText=%v)", test.query, test.fullText)
 		})
 	}
 }
