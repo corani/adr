@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/corani/adr/internal/adr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func sampleLinkTestADRs() adr.Adrs {
@@ -163,9 +165,7 @@ func TestLinkADRMentions(t *testing.T) {
 			t.Parallel()
 
 			got := linkADRMentions(testCase.input, adrs, testCase.self)
-			if got != testCase.want {
-				t.Errorf("got:\n%q\nwant:\n%q", got, testCase.want)
-			}
+			assert.Equal(t, testCase.want, got)
 		})
 	}
 }
@@ -174,9 +174,7 @@ func readADRFile(t *testing.T, path string) string {
 	t.Helper()
 
 	data, err := os.ReadFile(path) // #nosec G304
-	if err != nil {
-		t.Fatalf("ReadFile(%s): %v", path, err)
-	}
+	require.NoError(t, err, "ReadFile(%s)", path)
 
 	return string(data)
 }
@@ -187,47 +185,27 @@ func TestLinkADRReferencesEndToEnd(t *testing.T) {
 	conf := setupTestADRRepo(t)
 	ctx := context.Background()
 
-	if err := Create(ctx, conf, "Use MySQL", CreateOptions{Supersedes: 0}); err != nil {
-		t.Fatalf("Create ADR 1: %v", err)
-	}
-
-	if err := Create(ctx, conf, testTitlePostgreSQL, CreateOptions{Supersedes: 0}); err != nil {
-		t.Fatalf("Create ADR 2: %v", err)
-	}
+	require.NoError(t, Create(ctx, conf, "Use MySQL", CreateOptions{Supersedes: 0}))
+	require.NoError(t, Create(ctx, conf, testTitlePostgreSQL, CreateOptions{Supersedes: 0}))
 
 	const secondID = 2
 
 	second, err := adr.ByID(conf, secondID)
-	if err != nil {
-		t.Fatalf("ByID(2): %v", err)
-	}
+	require.NoError(t, err)
 
 	secondPath := filepath.Join(conf.Project, conf.Root, second.Filename)
 	raw := readADRFile(t, secondPath)
 	edited := strings.Replace(raw, "# Context\n", "# Context\n\nPreviously decided in ADR-0001.\n", 1)
 
-	if err := os.WriteFile(secondPath, []byte(edited), defaultFileMode); err != nil { // #nosec G304,G703
-		t.Fatalf("WriteFile: %v", err)
-	}
+	require.NoError(t, os.WriteFile(secondPath, []byte(edited), defaultFileMode)) // #nosec G304,G703
 
-	if err := linkADRReferences(conf, secondID); err != nil {
-		t.Fatalf("linkADRReferences: %v", err)
-	}
+	require.NoError(t, linkADRReferences(conf, secondID))
 
 	updated := readADRFile(t, secondPath)
-	if !strings.Contains(updated, "Previously decided in [ADR-0001](0001-use-mysql.md).") {
-		t.Errorf("expected hyperlink in updated ADR:\n%s", updated)
-	}
+	assert.Contains(t, updated, "Previously decided in [ADR-0001](0001-use-mysql.md).")
+	assert.Contains(t, updated, "# ADR-0002. Use PostgreSQL")
 
-	if !strings.Contains(updated, "# ADR-0002. Use PostgreSQL") {
-		t.Errorf("expected self heading to remain unlinked:\n%s", updated)
-	}
+	require.NoError(t, linkADRReferences(conf, secondID))
 
-	if err := linkADRReferences(conf, secondID); err != nil {
-		t.Fatalf("second linkADRReferences: %v", err)
-	}
-
-	if secondPass := readADRFile(t, secondPath); secondPass != updated {
-		t.Errorf("expected second pass to be idempotent:\ngot:\n%s\nwant:\n%s", secondPass, updated)
-	}
+	assert.Equal(t, updated, readADRFile(t, secondPath), "expected second pass to be idempotent")
 }

@@ -2,14 +2,14 @@ package app
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/corani/adr/internal/adr"
 	"github.com/corani/adr/internal/config"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func setupTestADRRepo(t *testing.T) *config.Config {
@@ -24,9 +24,7 @@ func setupTestADRRepo(t *testing.T) *config.Config {
 		Project:       dir,
 	}
 
-	if err := Init(conf); err != nil {
-		t.Fatalf("Init: %v", err)
-	}
+	require.NoError(t, Init(conf))
 
 	return conf
 }
@@ -41,17 +39,10 @@ func assertADRState(
 	t.Helper()
 
 	record, err := adr.ByID(conf, number)
-	if err != nil {
-		t.Fatalf("ByID(%d): %v", number, err)
-	}
+	require.NoError(t, err, "ByID(%d)", number)
 
-	if record.Status != wantStatus {
-		t.Errorf("ADR %d status = %q, want %q", number, record.Status, wantStatus)
-	}
-
-	if record.Link != wantLink {
-		t.Errorf("ADR %d link = %d, want %d", number, record.Link, wantLink)
-	}
+	assert.Equal(t, wantStatus, record.Status, "ADR %d status", number)
+	assert.Equal(t, wantLink, record.Link, "ADR %d link", number)
 
 	return record
 }
@@ -62,44 +53,30 @@ func TestCreateSupersedes(t *testing.T) {
 	conf := setupTestADRRepo(t)
 	ctx := context.Background()
 
-	if err := Create(ctx, conf, "Use MySQL", CreateOptions{Supersedes: 0}); err != nil {
-		t.Fatalf("Create first ADR: %v", err)
-	}
+	require.NoError(t, Create(ctx, conf, "Use MySQL", CreateOptions{Supersedes: 0}))
 
 	first, err := adr.ByID(conf, 1)
-	if err != nil {
-		t.Fatalf("ByID(1): %v", err)
-	}
+	require.NoError(t, err)
 
 	first.Status = adr.StatusAccepted
 	first.Custom = map[string]any{"owner": "platform"}
 
-	if err := adr.Update(conf, first); err != nil {
-		t.Fatalf("adr.Update(1): %v", err)
-	}
-
-	if err := Create(ctx, conf, "Use PostgreSQL", CreateOptions{Supersedes: 1}); err != nil {
-		t.Fatalf("Create superseding ADR: %v", err)
-	}
+	require.NoError(t, adr.Update(conf, first))
+	require.NoError(t, Create(ctx, conf, "Use PostgreSQL", CreateOptions{Supersedes: 1}))
 
 	const secondID = adr.Number(2)
 
 	updatedFirst := assertADRState(t, conf, 1, adr.StatusSuperseded, secondID)
-	if owner, ok := updatedFirst.Custom["owner"]; !ok || owner != "platform" {
-		t.Errorf("ADR 1 custom frontmatter lost: %#v", updatedFirst.Custom)
-	}
+	assert.Equal(t, "platform", updatedFirst.Custom["owner"], "ADR 1 custom frontmatter: %#v", updatedFirst.Custom)
 
 	assertADRState(t, conf, secondID, adr.StatusProposed, 1)
 
 	indexBytes, err := os.ReadFile(filepath.Join(conf.Project, conf.Root, "README.md")) // #nosec G304
-	if err != nil {
-		t.Fatalf("ReadFile README.md: %v", err)
-	}
+	require.NoError(t, err)
 
 	index := string(indexBytes)
-	if !strings.Contains(index, "| superseded |") || !strings.Contains(index, "Use PostgreSQL") {
-		t.Errorf("README.md not updated as expected:\n%s", index)
-	}
+	assert.Contains(t, index, "| superseded |")
+	assert.Contains(t, index, "Use PostgreSQL")
 }
 
 func TestCreateSupersedesValidation(t *testing.T) {
@@ -113,18 +90,12 @@ func TestCreateSupersedesValidation(t *testing.T) {
 		const missingID = 99
 
 		err := Create(context.Background(), conf, "Orphan ADR", CreateOptions{Supersedes: missingID})
-		if err == nil {
-			t.Fatal("expected error for missing superseded ADR")
-		}
+		require.Error(t, err, "expected error for missing superseded ADR")
 
 		list, listErr := adr.List(conf)
-		if listErr != nil {
-			t.Fatalf("adr.List: %v", listErr)
-		}
+		require.NoError(t, listErr)
 
-		if len(list) != 0 {
-			t.Errorf("expected no ADRs created on failure, got %d", len(list))
-		}
+		assert.Empty(t, list, "expected no ADRs created on failure")
 	})
 
 	t.Run("negative superseded ADR rejected", func(t *testing.T) {
@@ -133,9 +104,7 @@ func TestCreateSupersedesValidation(t *testing.T) {
 		conf := setupTestADRRepo(t)
 
 		err := Create(context.Background(), conf, "Bad ADR", CreateOptions{Supersedes: -1})
-		if !errors.Is(err, ErrInvalidSuperseded) {
-			t.Errorf("err = %v, want ErrInvalidSuperseded", err)
-		}
+		assert.ErrorIs(t, err, ErrInvalidSuperseded)
 	})
 }
 
@@ -145,19 +114,12 @@ func TestUpdateSupersedes(t *testing.T) {
 	conf := setupTestADRRepo(t)
 	ctx := context.Background()
 
-	if err := Create(ctx, conf, "Use MySQL", CreateOptions{Supersedes: 0}); err != nil {
-		t.Fatalf("Create ADR 1: %v", err)
-	}
-
-	if err := Create(ctx, conf, "Use PostgreSQL", CreateOptions{Supersedes: 0}); err != nil {
-		t.Fatalf("Create ADR 2: %v", err)
-	}
+	require.NoError(t, Create(ctx, conf, "Use MySQL", CreateOptions{Supersedes: 0}))
+	require.NoError(t, Create(ctx, conf, "Use PostgreSQL", CreateOptions{Supersedes: 0}))
 
 	const secondID = 2
 
-	if err := Update(conf, secondID, string(adr.StatusAccepted), UpdateOptions{Supersedes: 1}); err != nil {
-		t.Fatalf("Update ADR 2: %v", err)
-	}
+	require.NoError(t, Update(conf, secondID, string(adr.StatusAccepted), UpdateOptions{Supersedes: 1}))
 
 	assertADRState(t, conf, 1, adr.StatusSuperseded, secondID)
 	assertADRState(t, conf, secondID, adr.StatusAccepted, 1)
@@ -171,14 +133,10 @@ func TestUpdateSupersedesValidation(t *testing.T) {
 
 		conf := setupTestADRRepo(t)
 
-		if err := Create(context.Background(), conf, "Use MySQL", CreateOptions{Supersedes: 0}); err != nil {
-			t.Fatalf("Create ADR 1: %v", err)
-		}
+		require.NoError(t, Create(context.Background(), conf, "Use MySQL", CreateOptions{Supersedes: 0}))
 
 		err := Update(conf, 1, string(adr.StatusAccepted), UpdateOptions{Supersedes: 1})
-		if !errors.Is(err, ErrSelfSupersede) {
-			t.Errorf("err = %v, want ErrSelfSupersede", err)
-		}
+		assert.ErrorIs(t, err, ErrSelfSupersede)
 	})
 
 	t.Run("missing superseded ADR leaves target unchanged", func(t *testing.T) {
@@ -186,25 +144,17 @@ func TestUpdateSupersedesValidation(t *testing.T) {
 
 		conf := setupTestADRRepo(t)
 
-		if err := Create(context.Background(), conf, "Use MySQL", CreateOptions{Supersedes: 0}); err != nil {
-			t.Fatalf("Create ADR 1: %v", err)
-		}
+		require.NoError(t, Create(context.Background(), conf, "Use MySQL", CreateOptions{Supersedes: 0}))
 
 		const missingID = 99
 
 		err := Update(conf, 1, string(adr.StatusAccepted), UpdateOptions{Supersedes: missingID})
-		if err == nil {
-			t.Fatal("expected error for missing superseded ADR")
-		}
+		require.Error(t, err, "expected error for missing superseded ADR")
 
 		first, getErr := adr.ByID(conf, 1)
-		if getErr != nil {
-			t.Fatalf("ByID(1): %v", getErr)
-		}
+		require.NoError(t, getErr)
 
-		if first.Status != adr.StatusProposed {
-			t.Errorf("ADR 1 status mutated to %q, want %q", first.Status, adr.StatusProposed)
-		}
+		assert.Equal(t, adr.StatusProposed, first.Status)
 	})
 
 	t.Run("negative superseded ADR rejected", func(t *testing.T) {
@@ -213,8 +163,6 @@ func TestUpdateSupersedesValidation(t *testing.T) {
 		conf := setupTestADRRepo(t)
 
 		err := Update(conf, 1, string(adr.StatusAccepted), UpdateOptions{Supersedes: -1})
-		if !errors.Is(err, ErrInvalidSuperseded) {
-			t.Errorf("err = %v, want ErrInvalidSuperseded", err)
-		}
+		assert.ErrorIs(t, err, ErrInvalidSuperseded)
 	})
 }

@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // The default templates contain Go template syntax, so their file names
@@ -13,30 +16,20 @@ import (
 func TestInitConfigTemplateNamesAreSkippedByJekyll(t *testing.T) {
 	dir := t.TempDir()
 
-	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o750); err != nil {
-		t.Fatalf("mkdir .git: %v", err)
-	}
+	require.NoError(t, os.Mkdir(filepath.Join(dir, ".git"), 0o750))
 
 	t.Chdir(dir)
 
 	conf, err := InitConfig(filepath.Join("docs", "adr"))
-	if err != nil {
-		t.Fatalf("InitConfig: %v", err)
-	}
+	require.NoError(t, err)
 
 	for _, tmpl := range []string{conf.AdrTemplate, conf.IndexTemplate} {
-		if base := filepath.Base(tmpl); !strings.HasPrefix(base, "_") {
-			t.Errorf("template %q does not start with an underscore", tmpl)
-		}
+		assert.True(t, strings.HasPrefix(filepath.Base(tmpl), "_"), "template %q does not start with an underscore", tmpl)
 	}
 
-	if err := Init(conf); err != nil {
-		t.Fatalf("Init: %v", err)
-	}
+	require.NoError(t, Init(conf))
 
 	for _, tmpl := range []string{conf.AdrTemplate, conf.IndexTemplate} {
-		if _, err := os.Stat(filepath.Join(conf.Project, tmpl)); err != nil {
-			t.Errorf("template %q was not created: %v", tmpl, err)
-		}
+		assert.FileExists(t, filepath.Join(conf.Project, tmpl), "template %q was not created", tmpl)
 	}
 }

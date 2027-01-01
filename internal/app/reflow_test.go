@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestReflowBody(t *testing.T) {
 	t.Parallel()
@@ -41,9 +45,7 @@ func TestReflowBody(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := reflowBody(tt.input); got != tt.want {
-				t.Errorf("got:\n%q\nwant:\n%q", got, tt.want)
-			}
+			assert.Equal(t, tt.want, reflowBody(tt.input))
 		})
 	}
 }

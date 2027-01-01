@@ -2,6 +2,9 @@ package app
 
 import (
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseFormat(t *testing.T) {
@@ -26,13 +29,14 @@ func TestParseFormat(t *testing.T) {
 
 			got, err := ParseFormat(test.input)
 
-			if (err != nil) != test.wantErr {
-				t.Errorf("ParseFormat(%q) error = %v, wantErr %v", test.input, err, test.wantErr)
+			if test.wantErr {
+				assert.Error(t, err, "ParseFormat(%q)", test.input)
+
+				return
 			}
 
-			if !test.wantErr && got != test.want {
-				t.Errorf("ParseFormat(%q) = %v, want %v", test.input, got, test.want)
-			}
+			require.NoError(t, err, "ParseFormat(%q)", test.input)
+			assert.Equal(t, test.want, got, "ParseFormat(%q)", test.input)
 		})
 	}
 }

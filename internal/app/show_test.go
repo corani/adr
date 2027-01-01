@@ -3,10 +3,11 @@ package app
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/corani/adr/internal/adr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestShowJSON(t *testing.T) {
@@ -26,31 +27,16 @@ func TestShowJSON(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if err := showJSON(&buf, entry); err != nil {
-		t.Fatalf("showJSON: %v", err)
-	}
+	require.NoError(t, showJSON(&buf, entry))
 
 	var got adrShowEntry
 
-	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
-		t.Fatalf("unmarshal: %v\noutput: %s", err, buf.String())
-	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got), "output: %s", buf.String())
 
-	if got.Number != 1 {
-		t.Errorf("Number = %d, want 1", got.Number)
-	}
-
-	if got.Title != testTitle {
-		t.Errorf("Title = %q", got.Title)
-	}
-
-	if got.Status != testStatus {
-		t.Errorf("Status = %q", got.Status)
-	}
-
-	if got.Body != "We chose PostgreSQL." {
-		t.Errorf("Body = %q", got.Body)
-	}
+	assert.Equal(t, 1, got.Number)
+	assert.Equal(t, testTitle, got.Title)
+	assert.Equal(t, testStatus, got.Status)
+	assert.Equal(t, "We chose PostgreSQL.", got.Body)
 }
 
 func TestShowMarkdownRaw(t *testing.T) {
@@ -70,19 +56,12 @@ func TestShowMarkdownRaw(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if err := showMarkdown(&buf, entry, FormatRaw); err != nil {
-		t.Fatalf("showMarkdown: %v", err)
-	}
+	require.NoError(t, showMarkdown(&buf, entry, FormatRaw))
 
 	out := buf.String()
 
-	if !strings.Contains(out, "| Status | "+testStatus+" |") {
-		t.Errorf("output missing status row\ngot: %s", out)
-	}
-
-	if !strings.Contains(out, "We chose PostgreSQL.") {
-		t.Errorf("output missing body\ngot: %s", out)
-	}
+	assert.Contains(t, out, "| Status | "+testStatus+" |")
+	assert.Contains(t, out, "We chose PostgreSQL.")
 }
 
 func TestShowIncludesLinkWhenSet(t *testing.T) {
@@ -104,29 +83,19 @@ func TestShowIncludesLinkWhenSet(t *testing.T) {
 
 	var jsonBuf bytes.Buffer
 
-	if err := showJSON(&jsonBuf, entry); err != nil {
-		t.Fatalf("showJSON: %v", err)
-	}
+	require.NoError(t, showJSON(&jsonBuf, entry))
 
 	var got struct {
 		Link int `json:"link"`
 	}
 
-	if err := json.Unmarshal(jsonBuf.Bytes(), &got); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
+	require.NoError(t, json.Unmarshal(jsonBuf.Bytes(), &got))
 
-	if got.Link != linkedNumber {
-		t.Errorf("JSON link = %d, want %d", got.Link, linkedNumber)
-	}
+	assert.Equal(t, linkedNumber, got.Link)
 
 	var mdBuf bytes.Buffer
 
-	if err := showMarkdown(&mdBuf, entry, FormatRaw); err != nil {
-		t.Fatalf("showMarkdown: %v", err)
-	}
+	require.NoError(t, showMarkdown(&mdBuf, entry, FormatRaw))
 
-	if !strings.Contains(mdBuf.String(), "| Link | 0002 |") {
-		t.Errorf("markdown missing Link row:\n%s", mdBuf.String())
-	}
+	assert.Contains(t, mdBuf.String(), "| Link | 0002 |")
 }

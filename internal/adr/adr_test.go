@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 
 	"github.com/adrg/frontmatter"
 	"github.com/corani/adr/config"
 	"github.com/corani/adr/internal/template"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func readFrontmatter(t *testing.T, data []byte) (map[string]any, []byte) {
@@ -18,9 +19,7 @@ func readFrontmatter(t *testing.T, data []byte) (map[string]any, []byte) {
 	var fields map[string]any
 
 	body, err := frontmatter.Parse(bytes.NewReader(data), &fields)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	return fields, body
 }
@@ -46,38 +45,25 @@ review:
 	dir := t.TempDir()
 	path := filepath.Join(dir, "0001-use-postgresql.md")
 
-	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
 
 	record, err := Parse(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	record.Status = StatusAccepted
 
 	conf := &config.Config{Project: dir, Root: ".", AdrTemplate: "", IndexTemplate: ""}
-	if err := Update(conf, record); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, Update(conf, record))
 
 	updated, err := os.ReadFile(path) // #nosec G304 -- fixed filename in t.TempDir()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	want, wantBody := readFrontmatter(t, []byte(contents))
 	want["status"] = string(StatusAccepted)
 	got, gotBody := readFrontmatter(t, updated)
 
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("frontmatter = %#v, want %#v", got, want)
-	}
-
-	if !bytes.Equal(gotBody, wantBody) {
-		t.Errorf("body = %q, want %q", gotBody, wantBody)
-	}
+	assert.Equal(t, want, got)
+	assert.Equal(t, wantBody, gotBody)
 }
 
 func TestCreateWithYAMLSpecialCharacters(t *testing.T) {
@@ -86,9 +72,7 @@ func TestCreateWithYAMLSpecialCharacters(t *testing.T) {
 	dir := t.TempDir()
 	conf := &config.Config{Project: dir, Root: ".", AdrTemplate: "adr.md", IndexTemplate: ""}
 
-	if err := template.Write("adr.md", filepath.Join(dir, conf.AdrTemplate)); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, template.Write("adr.md", filepath.Join(dir, conf.AdrTemplate)))
 
 	titles := []string{
 		"Auth: use OAuth2",
@@ -101,23 +85,15 @@ func TestCreateWithYAMLSpecialCharacters(t *testing.T) {
 
 	for idx, title := range titles {
 		created, err := Create(conf, title, 0)
-		if err != nil {
-			t.Fatalf("Create(%q): %v", title, err)
-		}
+		require.NoError(t, err, "Create(%q)", title)
 
 		wantNumber := Number(idx + 1)
-		if created.Number != wantNumber {
-			t.Errorf("Create(%q) number = %d, want %d", title, created.Number, wantNumber)
-		}
+		assert.Equal(t, wantNumber, created.Number, "Create(%q) number", title)
 
 		record, err := Parse(filepath.Join(dir, created.Filename))
-		if err != nil {
-			t.Fatalf("Parse(%s): %v", created.Filename, err)
-		}
+		require.NoError(t, err, "Parse(%s)", created.Filename)
 
-		if record.Title != title {
-			t.Errorf("Parse(%s) title = %q, want %q", created.Filename, record.Title, title)
-		}
+		assert.Equal(t, title, record.Title, "Parse(%s) title", created.Filename)
 	}
 }
 
@@ -129,23 +105,16 @@ func TestListIgnoresCopiesAndBackups(t *testing.T) {
 	const name = "0001-real.md"
 
 	for _, filename := range []string{name, name + ".bak", "copy-" + name, "README.md"} {
-		if err := os.WriteFile(filepath.Join(dir, filename), []byte("---\nnumber: 1\n---\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, filename), []byte("---\nnumber: 1\n---\n"), 0o600))
 	}
 
 	conf := &config.Config{Project: dir, Root: ".", AdrTemplate: "", IndexTemplate: ""}
 
 	list, err := List(conf)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
-	if len(list) != 1 {
-		t.Fatalf("len(list) = %d, want 1", len(list))
-	}
+	require.Len(t, list, 1)
 
-	if list[1] == nil || list[1].Filename != name {
-		t.Errorf("expected %s, got %+v", name, list[1])
-	}
+	require.NotNil(t, list[1])
+	assert.Equal(t, name, list[1].Filename)
 }
